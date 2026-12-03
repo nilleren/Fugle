@@ -77,10 +77,7 @@ def load_birdnet_config(path: Path) -> BirdNetConfig:
         raise SystemExit("birdnet.latitude skal vaere et tal.")
     if longitude is not None and not isinstance(longitude, int | float):
         raise SystemExit("birdnet.longitude skal vaere et tal.")
-    if week == 0:
-        week = None
-    if week is not None and (not isinstance(week, int) or not 1 <= week <= 53):
-        raise SystemExit("birdnet.week skal vaere 0 eller et heltal fra 1 til 53.")
+    week = parse_birdnet_week(week)
     if not isinstance(geo_min_confidence, int | float) or not 0 <= geo_min_confidence <= 1:
         raise SystemExit("birdnet.geo_min_confidence skal vaere mellem 0 og 1.")
     if use_geo and (latitude is None or longitude is None):
@@ -176,10 +173,20 @@ def build_output_path(audio_path: Path, output_dir: Path) -> Path:
     return output_dir / f"{audio_path.stem}-birdnet.csv"
 
 
-def current_iso_week() -> int:
-    """Return the current ISO week number."""
+def parse_birdnet_week(week: object) -> int | None:
+    """Validate an explicit BirdNET period, with zero meaning automatic."""
 
-    return date.today().isocalendar().week
+    if week is None:
+        return None
+    if type(week) is not int or not 0 <= week <= 48:
+        raise SystemExit("BirdNET-perioden skal vaere 0 (automatisk) eller 1 til 48.")
+    return week or None
+
+
+def birdnet_week(day: date) -> int:
+    """Return the BirdNET season period (four per calendar month)."""
+
+    return (day.month - 1) * 4 + min((day.day - 1) // 7 + 1, 4)
 
 
 def read_detections(csv_path: Path) -> list[Detection]:
@@ -245,10 +252,11 @@ def analyze_audio(
 
     custom_species_list = None
     if birdnet_config.use_geo:
-        week = birdnet_config.week or current_iso_week()
+        week = birdnet_config.week or birdnet_week(date.today())
         print(
             "Finder sandsynlige arter for geografi "
-            f"({birdnet_config.latitude}, {birdnet_config.longitude}), uge {week}..."
+            f"({birdnet_config.latitude}, {birdnet_config.longitude}), "
+            f"BirdNET-periode {week}..."
         )
         geo_model = birdnet.load("geo", "2.4", "tf")
         geo_predictions = geo_model.predict(
@@ -340,7 +348,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--week",
         type=int,
-        help="ISO-uge til BirdNET geo-filter. Overstyrer config.toml.",
+        help="Periode 1-48 til BirdNET geo-filter (0 = automatisk).",
     )
     return parser.parse_args()
 
@@ -358,9 +366,11 @@ def main() -> None:
             geo_min_confidence=birdnet_config.geo_min_confidence,
         )
     if args.latitude is not None or args.longitude is not None or args.week is not None:
-        week = args.week if args.week is not None else birdnet_config.week
-        if week == 0:
-            week = None
+        week = (
+            parse_birdnet_week(args.week)
+            if args.week is not None
+            else birdnet_config.week
+        )
         birdnet_config = BirdNetConfig(
             use_geo=True,
             latitude=(

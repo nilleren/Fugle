@@ -139,7 +139,8 @@ BirdNET bruger som standard Danmarks omtrentlige centrum:
 - `latitude = 56.0`
 - `longitude = 10.0`
 
-`week = 0` betyder, at programmet bruger den aktuelle ISO-uge automatisk.
+`week = 0` vaelger automatisk BirdNET-perioden ud fra dagens dato.
+BirdNET bruger 48 perioder om aaret, fire pr. maaned. Vaelg 1-48 for en fast periode.
 Hvis fuglestationen senere faar en fast placering, kan koordinaterne rettes i
 `config.toml`.
 

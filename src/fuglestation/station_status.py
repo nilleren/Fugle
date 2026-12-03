@@ -45,6 +45,11 @@ def write_status(path: Path, status: StationStatus) -> None:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = asdict(status)
+    for field in ("updated_at", "last_cycle_started_at", "last_cycle_finished_at", "next_cycle_at"):
+        if payload[field] is not None:
+            timestamp = datetime.fromisoformat(payload[field])
+            if timestamp.tzinfo is None:
+                payload[field] = timestamp.astimezone().isoformat(timespec="seconds")
 
     with NamedTemporaryFile(
         "w",

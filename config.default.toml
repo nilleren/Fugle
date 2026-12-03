@@ -15,7 +15,7 @@ recordings_to_keep = 5
 use_geo = true
 latitude = 55.64
 longitude = 12.48
-# Leave week empty to use the current ISO week automatically.
+# Use 0 to select one of BirdNET's 48 seasonal periods from today's date.
 week = 0
 min_confidence = 0.6
 geo_min_confidence = 0.05

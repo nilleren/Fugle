@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import time
 import tomllib
+import traceback
 from dataclasses import dataclass
 from datetime import datetime, time as clock_time, timedelta
 from pathlib import Path
@@ -40,6 +41,8 @@ DEFAULT_SCHEDULE = ScheduleConfig(
     quiet_start=clock_time(22, 0),
     quiet_end=clock_time(5, 0),
 )
+INITIAL_RETRY_SECONDS = 60
+MAX_RETRY_SECONDS = 900
 
 
 def parse_clock_time(value: object) -> clock_time:
@@ -207,6 +210,7 @@ def main() -> None:
     cycles_run = 0
     last_cycle_started_at = None
     last_cycle_finished_at = None
+    retry_seconds = INITIAL_RETRY_SECONDS
 
     print("Starter kontinuerlig fuglestation.")
     print(
@@ -296,7 +300,8 @@ def main() -> None:
                             no_db=args.no_db,
                         )
                     )
-            except Exception as error:
+            except (Exception, SystemExit) as error:
+                retry_at = datetime.now() + timedelta(seconds=retry_seconds)
                 write_status(
                     args.status_file,
                     StationStatus(
@@ -306,11 +311,23 @@ def main() -> None:
                         cycles_run=cycles_run,
                         last_cycle_started_at=last_cycle_started_at,
                         last_cycle_finished_at=last_cycle_finished_at,
-                        last_error=str(error),
+                        next_cycle_at=(
+                            retry_at.isoformat(timespec="seconds")
+                            if args.max_cycles is None
+                            else None
+                        ),
+                        last_error=str(error) or type(error).__name__,
                     ),
                 )
-                raise
+                if args.max_cycles is not None:
+                    raise
+                traceback.print_exc()
+                print(f"Sidste cyklus fejlede. Prøver igen om {retry_seconds} sekunder.")
+                time.sleep(retry_seconds)
+                retry_seconds = min(retry_seconds * 2, MAX_RETRY_SECONDS)
+                continue
 
+            retry_seconds = INITIAL_RETRY_SECONDS
             last_cycle_finished_at = datetime.now().isoformat(timespec="seconds")
 
             if args.max_cycles is not None and cycles_run >= args.max_cycles:

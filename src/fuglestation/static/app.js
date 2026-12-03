@@ -127,7 +127,7 @@ function formatGeo(config) {
 }
 
 function formatWeek(value) {
-  return Number(value) === 0 ? "aktuel uge" : `uge ${value}`;
+  return Number(value) === 0 ? "aktuel sæsonperiode" : `periode ${value}`;
 }
 
 function formatInterval(seconds) {
@@ -391,6 +391,16 @@ async function loadDetections() {
   }
 }
 
+function isAnalysisOverdue(status, now = Date.now()) {
+  if (["waiting", "quiet", "error"].includes(status.state)) {
+    return now > Date.parse(status.next_cycle_at) + 2 * 60_000;
+  }
+  if (["starting", "running_cycle"].includes(status.state)) {
+    return now > Date.parse(status.updated_at) + 10 * 60_000;
+  }
+  return false;
+}
+
 async function loadStationStatus() {
   try {
     const response = await fetch("/api/status");
@@ -398,9 +408,13 @@ async function loadStationStatus() {
       throw new Error(`HTTP ${response.status}`);
     }
     const status = await response.json();
-    stationStateEl.textContent = formatState(status.state);
-    stationStateEl.dataset.state = status.state;
-    stationMessageEl.textContent = status.last_error || status.message;
+    const overdue = isAnalysisOverdue(status);
+    stationStateEl.textContent = overdue ? "Analyse forsinket" : formatState(status.state);
+    stationStateEl.dataset.state = overdue ? "error" : status.state;
+    const detail = status.last_error || status.message;
+    stationMessageEl.textContent = overdue
+      ? `Ingen analyse gennemført til tiden. Seneste status: ${detail}`
+      : detail;
     lastCycleEl.textContent = formatDateTime(status.last_cycle_finished_at);
     nextCycleEl.textContent = formatDateTime(status.next_cycle_at);
     startSchedulerButton.disabled = status.scheduler_process_running;
